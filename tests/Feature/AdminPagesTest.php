@@ -138,6 +138,32 @@ class AdminPagesTest extends TestCase
         Http::assertSent(fn (Request $r) => $r->url() === 'https://api.test/api/admin/support/threads/4/messages' && $r['body'] === 'Fixed it.' && $r['password'] === 'admin-pass');
     }
 
+    public function test_habits_shows_the_figures_and_passes_the_filters(): void
+    {
+        Http::fake([
+            'api.test/api/dashboard/budgets' => Http::response(self::budgets()),
+            'api.test/api/admin/habits*' => Http::response([
+                'filters' => ['platform' => 'android', 'version' => '4.1.4'], 'versions' => ['4.1.4', '4.1.2'], 'timezone' => 'UTC', 'generated_at' => '2026-12-08T09:00:00+00:00',
+                'tiles' => ['activation' => ['percent' => 46, 'people' => 553], 'active_this_week' => ['budgets' => 312, 'last_week_same_point' => 300, 'change_percent' => 4],
+                    'week_12' => ['percent' => 24, 'people' => 515], 'comebacks' => ['percent' => null, 'gaps' => 0]],
+                'groups' => [['month' => '2026-09', 'people' => 205, 'weeks' => ['1' => 73, '4' => 45, '13' => null, '26' => null, '52' => null]]],
+                'curve' => [['month' => '2026-09', 'points' => [['week' => 1, 'percent' => 73], ['week' => 2, 'percent' => 62]]]],
+                'onboarding' => ['people' => 612, 'steps' => [['key' => 'budget', 'people' => 496, 'percent' => 81], ['key' => 'income', 'people' => 392, 'percent' => 64]], 'biggest_drop' => ['from' => 'budget', 'to' => 'income', 'points' => 17]],
+                'features' => ['active_budgets' => 940, 'items' => [['key' => 'plans', 'budgets' => 207, 'percent' => 22]]],
+                'notifications' => ['people' => 1020, 'percent' => 61, 'ios' => 66, 'android' => null],
+                'reminders' => null, 'premium_taps' => null, 'check_ins' => null,
+            ]),
+        ]);
+
+        $this->admin()->get('/admin/habits?platform=android&version=4.1.4')->assertOk()
+            ->assertSee('Habits')->assertSee('46%')->assertSee('up 4% on last week')->assertSee('September 2026')
+            ->assertSee('Biggest drop: Budget made → First income added, 17 points', false)
+            ->assertSee('Envelope plans')->assertSee('iPhone 66% · Android —', false)->assertSee('Starts with 4.2')->assertSee('polyline', false);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/admin/habits') && $r->data() === ['platform' => 'android', 'version' => '4.1.4']);
+
+        $this->get('/admin/habits?platform=windows')->assertSessionHasErrors('platform');
+    }
+
     public function test_the_log(): void
     {
         Http::fake([

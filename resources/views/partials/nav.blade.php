@@ -15,6 +15,7 @@
     ];
     $admin = [
         $link('admin.users', 'Users', 'users', 'admin.user*'),
+        $link('admin.habits', 'Habits', 'bars'),
         $link('admin.support', 'Support', 'chat', 'admin.support*'),
         $link('admin.log', 'Admin log', 'clipboard'),
     ];
