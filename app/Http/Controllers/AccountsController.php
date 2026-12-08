@@ -191,6 +191,9 @@ class AccountsController extends Controller
             'amount' => ['required', 'string', 'max:20'],
             'foreign_amount' => ['nullable', 'string', 'max:20'],
             'holding_value' => ['required', 'string', 'max:20'],
+            // Buy or sell costs (brokerage, fees) in the budget's currency. Money in: they come off
+            // what buys units. Money out: the amount is what arrives, units worth amount + costs are sold.
+            'costs' => ['nullable', 'string', 'max:20'],
             'date' => ['required', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);

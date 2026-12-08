@@ -63,6 +63,8 @@ export default function Investment(p: Props) {
 
     const value = a.value ?? '0.00';
     const gain = a.gain ?? '0.00';
+    // Buy and sell costs across the holdings (display only, from each holding's all-time returns).
+    const costs = Object.values(p.returns ?? {}).reduce((sum, r) => sum + toCents(r.costs ?? '0'), 0n);
     const lastValued = p.holdings.map((h) => h.last_valuation?.date).filter(Boolean).sort().pop();
     const inForeign = (amount: string) => formatMoney(amount, { foreign });
     const periods: { key: Props['period']; label: string }[] = [
@@ -224,7 +226,10 @@ export default function Investment(p: Props) {
                                 {signed(gain)} {isNegative(gain) ? 'loss' : 'gain'}
                                 {a.simple_return ? ` · ${pct(a.simple_return)} simple return` : ''}
                             </div>
-                            <div className="num mt-0.5 text-[13.5px] text-slate">On {formatMoney(a.balance)} put in, after money taken out</div>
+                            <div className="num mt-0.5 text-[13.5px] text-slate">
+                                On {formatMoney(a.balance)} put in, after money taken out
+                                {costs > 0n ? `, including ${formatMoney(fromCents(costs))} in costs` : ''}
+                            </div>
                         </section>
 
                         <section aria-labelledby="holdings" className="@container overflow-hidden rounded-[24px] bg-card">
