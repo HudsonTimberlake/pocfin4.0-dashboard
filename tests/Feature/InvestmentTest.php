@@ -60,6 +60,20 @@ class InvestmentTest extends TestCase
             && $r['foreign_amount'] === '100.00' && ! array_key_exists('note', $r->data()) && ! array_key_exists('new_purpose', $r->data()));
     }
 
+    public function test_costs_go_with_money_in_and_out_of_a_holding(): void
+    {
+        $this->fake(['api.test/api/dashboard/budgets/3/accounts/12/transactions' => Http::response(['id' => 71], 201)]);
+        $from = fn () => $this->signedIn()->from('/investments/12');
+
+        $from()->post('/investments/12/money', ['type' => 'add', 'holding_id' => 21, 'purpose_id' => 4, 'amount' => '5000.00', 'holding_value' => '0.00', 'costs' => '5.00', 'date' => '2026-11-09'])
+            ->assertSessionHas('saved', 'added');
+        $from()->post('/investments/12/money', ['type' => 'expense', 'holding_id' => 21, 'purpose_id' => 4, 'amount' => '990.00', 'holding_value' => '4995.00', 'costs' => null, 'date' => '2026-11-10'])
+            ->assertSessionHas('saved', 'withdrawn');
+
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/accounts/12/transactions') && $r['type'] === 'add' && $r['costs'] === '5.00');
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/accounts/12/transactions') && $r['type'] === 'expense' && ! array_key_exists('costs', $r->data()));
+    }
+
     public function test_a_withdrawal_needs_a_purpose_and_a_move_can_make_one(): void
     {
         $this->fake([

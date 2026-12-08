@@ -6,12 +6,13 @@ import { cleanTyped, hasAmount, toAmount, ymd } from '@/lib/amount';
 import { useApp } from '@/lib/app';
 import { dayLabel, formatMoney, isNegative, toCents } from '@/lib/format';
 import { homeSymbol, foreignSymbol } from '@/shared/currency';
-import { rateLine, formatUsd, randToUsd, subtractForHint, usdToRand } from '@/shared/money';
+import { rateLine, formatUsd, fromCents, randToUsd, subtractForHint, usdToRand } from '@/shared/money';
 
 export type Position = { id: number; purpose_id: number; purpose: string; value: string; value_foreign: string | null };
 export type Holding = { id: number; name: string; value: string; value_foreign: string | null; last_valuation: { date: string; value: string } | null; positions: Position[] };
 export type PositionReturn = { purpose_id: number; net_contributed: string; value: string; gain: string; simple_return: string | null };
-export type Returns = { net_contributed: string; value: string; gain: string; simple_return: string | null; time_weighted_return: string | null; positions?: PositionReturn[] };
+/** `costs`: buy and sell costs paid, all time, in the budget's currency. Already inside put in and gain. */
+export type Returns = { net_contributed: string; costs?: string; value: string; gain: string; simple_return: string | null; time_weighted_return: string | null; positions?: PositionReturn[] };
 export type Valuation = { id: number; date: string; value: string; foreign_value: string | null; deletable: boolean };
 export type Purpose = { id: number; name: string };
 /** An account's currency: `foreign` is its code when it isn't the budget's (then `rate` is budget currency per 1 of it). */
@@ -39,6 +40,26 @@ function AmountField({ label, value, onChange, ccy, error, autoFocus, hint }: { 
 }
 
 const toRand = (typed: string, ccy: Ccy) => (ccy.foreign ? usdToRand(toAmount(typed), ccy.rate) : toAmount(typed));
+/** A typed figure shown in the account's own currency. */
+const inCcy = (amount: string, ccy: Ccy) => (ccy.foreign ? formatUsd(amount, ccy.foreign) : formatMoney(amount));
+const hasCosts = (r?: Returns) => !!r?.costs && toCents(r.costs) > 0n;
+
+/**
+ * The line under Costs (display only; the server works out the real figures). Money in: amount − costs
+ * buys units and the whole amount counts as put in. Money out: the amount is what arrives, so units
+ * worth amount + costs are sold.
+ */
+function costsHint(kind: 'add' | 'expense', typed: string, costsTyped: string, ccy: Ccy): string {
+    if (!hasAmount(costsTyped)) return kind === 'add' ? 'Brokerage or fees on this buy, if any.' : 'Brokerage or fees on this sale, if any.';
+    if (!hasAmount(typed)) return '';
+    const amount = toCents(toAmount(typed));
+    const costs = toCents(toAmount(costsTyped));
+    if (kind === 'add')
+        return costs >= amount
+            ? `Costs must be less than ${inCcy(toAmount(typed), ccy)}.`
+            : `${inCcy(fromCents(amount - costs), ccy)} buys in. ${inCcy(toAmount(typed), ccy)} still counts as put in.`;
+    return `Sells ${inCcy(fromCents(amount + costs), ccy)} of the holding, and ${inCcy(toAmount(typed), ccy)} arrives.`;
+}
 const fromRand = (rand: string, ccy: Ccy) => (ccy.foreign ? randToUsd(rand, ccy.rate) : rand).replace(/\.00$/, '');
 
 /**
@@ -55,12 +76,14 @@ export function HoldingMoney({ accountId, kind, holdings, holdingId, purposes, c
     const [newName, setNewName] = useState('');
     const [typed, setTyped] = useState('');
     const [worth, setWorth] = useState(h ? fromRand(h.value, ccy) : '');
+    const [costsTyped, setCostsTyped] = useState('');
     const [day, setDay] = useState(ymd());
     const [note, setNote] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const choices = kind === 'add' ? purposes : purposes.filter((p) => own.some((o) => o.purpose_id === p.id));
     const held = own.find((o) => o.purpose_id === pid);
+    const costsTooHigh = kind === 'add' && hasAmount(costsTyped) && hasAmount(typed) && toCents(toAmount(costsTyped)) >= toCents(toAmount(typed));
 
     function pickHolding(id: number) {
         setHid(id);
@@ -71,7 +94,7 @@ export function HoldingMoney({ accountId, kind, holdings, holdingId, purposes, c
 
     function send(e: FormEvent) {
         e.preventDefault();
-        if (!h || !hasAmount(typed) || busy) return;
+        if (!h || !hasAmount(typed) || busy || costsTooHigh) return;
         setBusy(true);
         router.post(`/investments/${accountId}/money`, {
             type: kind,
@@ -81,6 +104,7 @@ export function HoldingMoney({ accountId, kind, holdings, holdingId, purposes, c
             amount: toRand(typed, ccy),
             foreign_amount: ccy.foreign ? toAmount(typed) : null,
             holding_value: toRand(worth || '0', ccy),
+            costs: hasAmount(costsTyped) ? toRand(costsTyped, ccy) : null,
             date: day,
             note: note.trim() || null,
         }, {
@@ -135,6 +159,7 @@ export function HoldingMoney({ accountId, kind, holdings, holdingId, purposes, c
                 hint={ccy.foreign && hasAmount(typed) ? `${formatMoney(toRand(typed, ccy))} at ${rateLine(ccy.rate, ccy.foreign)}` : kind === 'expense' && held ? `${held.purpose} holds ${ccy.foreign ? formatUsd(held.value_foreign ?? '0', ccy.foreign) : formatMoney(held.value)} here` : undefined}
             />
             <AmountField label="What the holding was worth just before" value={worth} onChange={setWorth} ccy={ccy} error={errors.holding_value} hint="From its latest value. Change it if the platform shows something else today." />
+            <AmountField label={kind === 'add' ? 'Costs, taken off the buy' : 'Costs, taken off the sale'} value={costsTyped} onChange={setCostsTyped} ccy={ccy} error={errors.costs || (costsTooHigh ? costsHint(kind, typed, costsTyped, ccy) : undefined)} hint={costsTooHigh ? undefined : costsHint(kind, typed, costsTyped, ccy)} />
             <div className="grid grid-cols-2 gap-2">
                 <input type="date" value={day} min={h?.last_valuation?.date} max={ymd()} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Date" className={field} />
                 <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={255} placeholder="Note" aria-label="Note" className={`${field} font-semibold`} />
@@ -142,7 +167,7 @@ export function HoldingMoney({ accountId, kind, holdings, holdingId, purposes, c
             {errors.date ? <span className="text-[13px] font-bold text-red-ink">{errors.date}</span> : null}
             {errors.form ? <span className="text-[13px] font-bold text-red-ink">{errors.form}</span> : null}
             <div className="flex gap-2">
-                <button type="submit" disabled={!hasAmount(typed) || busy || (pid === NEW && !newName.trim())} className="h-11 flex-1 rounded-xl bg-mint text-[14.5px] font-extrabold text-on-mint disabled:opacity-60">
+                <button type="submit" disabled={!hasAmount(typed) || busy || costsTooHigh || (pid === NEW && !newName.trim())} className="h-11 flex-1 rounded-xl bg-mint text-[14.5px] font-extrabold text-on-mint disabled:opacity-60">
                     {busy ? 'Saving…' : kind === 'add' ? 'Add money' : 'Withdraw'}
                 </button>
                 <button type="button" onClick={onDone} className="h-10 rounded-xl px-3 text-[14.5px] font-bold text-teal">
@@ -236,6 +261,8 @@ function MovePurpose({ accountId, h, purposes, ccy, onDone }: { accountId: numbe
  * each purpose's share with what it put in, values over time with Delete the newest value, and
  * its name and Close holding.
  */
+export { hasCosts };
+
 export function HoldingPanel({ accountId, h, ret, values, purposes, ccy, onClose }: { accountId: number; h: Holding; ret?: Returns; values: Valuation[]; purposes: Purpose[]; ccy: Ccy; onClose: () => void }) {
     const { toast } = useApp();
     const [form, setForm] = useState<'add' | 'expense' | 'move' | null>(null);
@@ -278,6 +305,7 @@ export function HoldingPanel({ accountId, h, ret, values, purposes, ccy, onClose
                     {ccy.foreign && h.value_foreign ? `${formatUsd(h.value_foreign, ccy.foreign)} · ` : ''}
                     {h.last_valuation ? `Last valued ${dayLabel(h.last_valuation.date)}` : 'Not valued yet'}
                     {ret ? ` · ${signed(ret.gain)} on ${formatMoney(ret.net_contributed)}` : ''}
+                    {hasCosts(ret) ? `, including ${formatMoney(ret!.costs!)} in costs` : ''}
                 </div>
             </div>
 
