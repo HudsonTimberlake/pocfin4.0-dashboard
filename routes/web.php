@@ -169,5 +169,6 @@ Route::middleware(['signed.in', 'idle:admin', 'admin.only'])->prefix('admin')->n
     Route::post('/support/{thread}/status', [AdminSupportController::class, 'status'])->whereNumber('thread')->name('support.status');
     Route::get('/support/attachments/{attachment}', [AdminSupportController::class, 'attachment'])->whereNumber('attachment')->name('support.attachment');
     Route::get('/habits', [AdminHabitsController::class, 'index'])->name('habits');
+    Route::get('/habits/export', [AdminHabitsController::class, 'export'])->name('habits.export');
     Route::get('/log', [AdminLogController::class, 'index'])->name('log');
 });

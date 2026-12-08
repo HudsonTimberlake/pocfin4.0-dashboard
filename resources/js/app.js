@@ -126,3 +126,69 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
 // A5 Habits: picking an app version shows it straight away.
 document.querySelectorAll('select[data-autosubmit]').forEach((select) => select.addEventListener('change', () => select.form.submit()));
+
+// A5 Habits weeks chart: hover (or arrow keys) shows each month's share for that week.
+document.querySelectorAll('[data-habits-chart]').forEach((box) => {
+    const lines = JSON.parse(box.dataset.lines || '[]');
+    const svg = box.querySelector('svg');
+    const guide = svg.querySelector('[data-guide]');
+    const dots = [...svg.querySelectorAll('[data-dot]')];
+    const tip = box.querySelector('[data-tip]');
+    const x = (w) => 60 + (w - 1) * 60;
+    const y = (p) => 230 - p * 2;
+    let week = null;
+
+    const show = (w) => {
+        week = Math.min(12, Math.max(1, w));
+        guide.setAttribute('x1', x(week)); guide.setAttribute('x2', x(week));
+        guide.classList.remove('invisible');
+        tip.replaceChildren();
+        const head = document.createElement('div');
+        head.className = 'mb-1 text-white/70';
+        head.textContent = `Week ${week}`;
+        tip.append(head);
+        lines.forEach((line, i) => {
+            const v = line.points[week];
+            const has = v !== undefined && v !== null;
+            dots[i].classList.toggle('invisible', ! has);
+            if (has) { dots[i].setAttribute('cx', x(week)); dots[i].setAttribute('cy', y(v)); }
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2';
+            const dot = document.createElement('span');
+            dot.className = `size-2.5 rounded-full ${line.dot}`;
+            const name = document.createElement('span');
+            name.className = 'flex-1';
+            name.textContent = line.label;
+            const val = document.createElement('span');
+            val.className = 'tabular-nums';
+            val.textContent = has ? `${v}%` : 'not yet';
+            row.append(dot, name, val);
+            tip.append(row);
+        });
+        // Place the tip beside the guide, flipping to the left past the middle.
+        const scale = svg.getBoundingClientRect().width / 760;
+        const left = x(week) * scale;
+        tip.style.left = week > 6 ? `${left - tip.offsetWidth - 12}px` : `${left + 12}px`;
+        tip.classList.remove('invisible');
+    };
+    const hide = () => {
+        week = null;
+        guide.classList.add('invisible');
+        dots.forEach((d) => d.classList.add('invisible'));
+        tip.classList.add('invisible');
+    };
+
+    svg.addEventListener('pointermove', (e) => {
+        const r = svg.getBoundingClientRect();
+        show(Math.round(((e.clientX - r.left) / r.width * 760 - 60) / 60) + 1);
+    });
+    svg.addEventListener('pointerleave', hide);
+    svg.addEventListener('blur', hide);
+    svg.addEventListener('focus', () => show(week ?? 1));
+    svg.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            show((week ?? 1) + (e.key === 'ArrowRight' ? 1 : -1));
+        } else if (e.key === 'Escape') { hide(); }
+    });
+});

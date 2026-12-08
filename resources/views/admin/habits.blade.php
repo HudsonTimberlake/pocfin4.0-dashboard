@@ -62,6 +62,7 @@
             </select>
             <noscript><button class="pill">Show</button></noscript>
         </form>
+        <a href="{{ route('admin.habits.export', array_filter($filters)) }}" class="pill ml-auto gap-2" download><x-icon name="download" :size="16"/>Download CSV</a>
     </div>
 
     <section aria-label="Summary" class="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -113,19 +114,33 @@
         @if (empty($h['curve']))
             <p class="mt-3 text-[14.5px] text-slate">No sign-ups in the last three months with these filters.</p>
         @else
-            <svg viewBox="0 0 760 260" class="mt-3 w-full" role="img" aria-label="Share of each of the last three sign-up months active in weeks 1 to 12">
-                @foreach ([0, 25, 50, 75, 100] as $p)
-                    <line x1="60" x2="720" y1="{{ $y($p) }}" y2="{{ $y($p) }}" class="stroke-line" stroke-width="1"/>
-                    <text x="48" y="{{ $y($p) + 4 }}" text-anchor="end" class="fill-slate text-[12px] font-bold">{{ $p }}%</text>
-                @endforeach
-                @foreach ([1, 6, 12] as $w)
-                    <text x="{{ $x($w) }}" y="254" text-anchor="middle" class="fill-slate text-[12px] font-bold">Week {{ $w }}</text>
-                @endforeach
-                @foreach ($h['curve'] as $i => $line)
-                    <polyline fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" class="{{ $lineColours[$i % 3] }}"
-                        points="{{ collect($line['points'])->map(fn ($pt) => $x($pt['week']).','.$y($pt['percent']))->join(' ') }}"/>
-                @endforeach
-            </svg>
+            @php
+                $hoverLines = collect($h['curve'])->values()->map(fn ($line, $i) => [
+                    'label' => \Illuminate\Support\Carbon::parse($line['month'].'-01')->format('F'),
+                    'dot' => $dotColours[$i % 3],
+                    'points' => collect($line['points'])->pluck('percent', 'week'),
+                ]);
+            @endphp
+            <div class="relative mt-3" data-habits-chart data-lines="{{ $hoverLines->toJson() }}">
+                <svg viewBox="0 0 760 260" class="w-full cursor-crosshair touch-none" role="img" tabindex="0" aria-label="Share of each of the last three sign-up months active in weeks 1 to 12. Hover, or use the arrow keys, to read a week.">
+                    @foreach ([0, 25, 50, 75, 100] as $p)
+                        <line x1="60" x2="720" y1="{{ $y($p) }}" y2="{{ $y($p) }}" class="stroke-line" stroke-width="1"/>
+                        <text x="48" y="{{ $y($p) + 4 }}" text-anchor="end" class="fill-slate text-[12px] font-bold">{{ $p }}%</text>
+                    @endforeach
+                    @foreach ([1, 6, 12] as $w)
+                        <text x="{{ $x($w) }}" y="254" text-anchor="middle" class="fill-slate text-[12px] font-bold">Week {{ $w }}</text>
+                    @endforeach
+                    <line data-guide x1="0" x2="0" y1="{{ $y(100) }}" y2="{{ $y(0) }}" class="invisible stroke-line-strong" stroke-width="1.5" stroke-dasharray="4 4"/>
+                    @foreach ($h['curve'] as $i => $line)
+                        <polyline fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" class="{{ $lineColours[$i % 3] }}"
+                            points="{{ collect($line['points'])->map(fn ($pt) => $x($pt['week']).','.$y($pt['percent']))->join(' ') }}"/>
+                    @endforeach
+                    @foreach ($h['curve'] as $i => $line)
+                        <circle data-dot="{{ $i }}" r="5" cx="0" cy="0" stroke-width="2.5" class="invisible fill-white {{ $lineColours[$i % 3] }}"/>
+                    @endforeach
+                </svg>
+                <div data-tip role="status" aria-live="polite" class="pointer-events-none invisible absolute top-0 min-w-[150px] rounded-2xl bg-ink px-3.5 py-2.5 text-[13.5px] font-bold text-white shadow-lg"></div>
+            </div>
         @endif
     </section>
 
@@ -175,7 +190,7 @@
         </div>
         <div class="rounded-3xl bg-white p-5">
             <div class="text-[14px] font-bold text-slate">Taps on Premium features</div>
-            <div class="mt-1.5 text-[22px] font-extrabold">Once subscriptions are on</div>
+            <div class="mt-1.5 text-[22px] font-extrabold">Starts with 4.2</div>
             <div class="mt-2 text-[13px] font-medium text-slate">Which locked feature people reach for most, to lead with it on the Premium page.</div>
         </div>
     </section>
