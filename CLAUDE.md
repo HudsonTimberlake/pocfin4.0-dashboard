@@ -37,6 +37,8 @@ The web view of PocFin: people sign in with their app account and see their budg
 ## Server
 A Laravel app on the `dashboard.pocfin.com` subdomain (HostAfrica), document root `public/`. `.env`: `APP_URL=https://dashboard.pocfin.com`, `APP_ENV=production`, `APP_DEBUG=false`, `POCFIN_API_URL=https://api.pocfin.com/api`, `DASHBOARD_KEY` (the same value as the API's), `SESSION_SECURE_COOKIE=true`, `SESSION_DRIVER=file`, `SESSION_LIFETIME=720`, `SESSION_ENCRYPT=true`, and leave `SESSION_DOMAIN` empty (the cookie stays on the subdomain).
 
+**Deploying (since 2026-12-08, `docs/deploy.md`):** `scripts/deploy.sh` puts the last commit live over SSH (`ssh pocfin`, same login as the API): builds assets, zips, extracts over `~/pocfin-dashboard` (old `public/build` removed first), `optimize`. Run it with `--yes` only after the user says "put it live" in chat; `--check` and `--dry-run` change nothing.
+
 ## Calculators (W16, 2026-11-18)
 `/calculators`: the maths runs in the browser (`shared/calculators.ts`); the server only keeps saved inputs (`/calculators/saved`, JSON via `send`). Saved inputs use the app's own keys, so they open on the phone. "Make this a goal" leaves `pocfin-goal-prefill` in sessionStorage (`lib/calcGoal.ts`) and opens `/goals?new=1`; a value goal's "Open in Retirement calculator" leaves `pocfin-calc-prefill`. Goals' store passes a value goal's plan fields (raise, growth, spread, inflation, ages).
 
