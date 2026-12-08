@@ -158,10 +158,52 @@ class AdminPagesTest extends TestCase
         $this->admin()->get('/admin/habits?platform=android&version=4.1.4')->assertOk()
             ->assertSee('Habits')->assertSee('46%')->assertSee('up 4% on last week')->assertSee('September 2026')
             ->assertSee('Biggest drop: Budget made → First income added, 17 points', false)
-            ->assertSee('Envelope plans')->assertSee('iPhone 66% · Android —', false)->assertSee('Starts with 4.2')->assertSee('polyline', false);
+            ->assertSee('Envelope plans')->assertSee('iPhone 66% · Android —', false)->assertSee('Starts with 4.2')->assertDontSee('Once subscriptions are on')->assertSee('polyline', false)
+            ->assertSee('data-habits-chart', false)->assertSee('/admin/habits/export?platform=android&amp;version=4.1.4', false);
         Http::assertSent(fn (Request $r) => str_contains($r->url(), '/admin/habits') && $r->data() === ['platform' => 'android', 'version' => '4.1.4']);
 
         $this->get('/admin/habits?platform=windows')->assertSessionHasErrors('platform');
+    }
+
+    public function test_habits_downloads_as_one_figure_per_row(): void
+    {
+        Http::fake([
+            'api.test/api/admin/habits*' => Http::response([
+                'filters' => ['platform' => 'ios', 'version' => null], 'versions' => ['4.1.4'], 'timezone' => 'UTC', 'generated_at' => '2026-12-08T09:00:00+00:00',
+                'tiles' => ['activation' => ['percent' => 46, 'people' => 553], 'active_this_week' => ['budgets' => 312, 'last_week_same_point' => 0, 'change_percent' => null],
+                    'week_12' => ['percent' => 24, 'people' => 515], 'comebacks' => ['percent' => 18, 'gaps' => 207]],
+                'groups' => [['month' => '2026-09', 'people' => 205, 'weeks' => ['1' => 73, '4' => 45, '13' => null, '26' => null, '52' => null]]],
+                'curve' => [['month' => '2026-09', 'points' => [['week' => 1, 'percent' => 73]]]],
+                'onboarding' => ['people' => 612, 'steps' => [['key' => 'account', 'people' => 612, 'percent' => 100], ['key' => 'income', 'people' => 392, 'percent' => 64]], 'biggest_drop' => ['from' => 'account', 'to' => 'income', 'points' => 36]],
+                'features' => ['active_budgets' => 940, 'items' => [['key' => 'plans', 'budgets' => 207, 'percent' => 22]]],
+                'notifications' => ['people' => 1020, 'percent' => 61, 'ios' => 66, 'android' => null],
+                'reminders' => null, 'premium_taps' => null, 'check_ins' => null,
+            ]),
+        ]);
+
+        $r = $this->admin()->get('/admin/habits/export?platform=ios')->assertOk();
+        $this->assertStringContainsString('attachment; filename=pocfin-habits-', $r->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('-ios.csv', $r->headers->get('Content-Disposition'));
+        $csv = $r->streamedContent();
+        $lines = explode("\n", trim($csv));
+
+        $this->assertSame('section,item,month,week,measure,value', $lines[0]);
+        $this->assertContains('about,platform,,,filter,ios', $lines);
+        $this->assertContains('about,generated_at,,,time,"2026-12-08 09:00 UTC"', $lines);
+        $this->assertContains('tiles,activation,,,percent,46', $lines);
+        $this->assertContains('tiles,active_this_week,,,change_percent,', $lines);
+        $this->assertContains('groups,signed_up,2026-09,,people,205', $lines);
+        $this->assertContains('groups,active,2026-09,4,percent,45', $lines);
+        $this->assertContains('groups,active,2026-09,13,percent,', $lines);
+        $this->assertContains('curve,active,2026-09,1,percent,73', $lines);
+        $this->assertContains('onboarding,income,,2,percent,64', $lines);
+        $this->assertContains('onboarding,biggest_drop,,,points,36', $lines);
+        $this->assertContains('features,plans,,,budgets,207', $lines);
+        $this->assertContains('notifications,allowed,,,android,', $lines);
+        $this->assertContains('premium_taps,status,,,note,"starts with 4.2"', $lines);
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), '/admin/habits') && $r->data() === ['platform' => 'ios']);
+
+        $this->signedIn()->get('/admin/habits/export')->assertNotFound();
     }
 
     public function test_the_log(): void
