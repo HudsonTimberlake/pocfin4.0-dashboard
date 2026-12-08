@@ -7,6 +7,7 @@ use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\AutomaticController;
 use App\Http\Controllers\BudgetAreaController;
 use App\Http\Controllers\CalculatorsController;
+use App\Http\Controllers\Admin\HabitsController as AdminHabitsController;
 use App\Http\Controllers\Admin\LogController as AdminLogController;
 use App\Http\Controllers\Admin\SupportController as AdminSupportController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -167,5 +168,6 @@ Route::middleware(['signed.in', 'idle:admin', 'admin.only'])->prefix('admin')->n
     Route::post('/support/{thread}/reply', [AdminSupportController::class, 'reply'])->whereNumber('thread')->name('support.reply');
     Route::post('/support/{thread}/status', [AdminSupportController::class, 'status'])->whereNumber('thread')->name('support.status');
     Route::get('/support/attachments/{attachment}', [AdminSupportController::class, 'attachment'])->whereNumber('attachment')->name('support.attachment');
+    Route::get('/habits', [AdminHabitsController::class, 'index'])->name('habits');
     Route::get('/log', [AdminLogController::class, 'index'])->name('log');
 });

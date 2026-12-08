@@ -123,3 +123,6 @@ document.addEventListener('submit', (event) => {
 if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
 }
+
+// A5 Habits: picking an app version shows it straight away.
+document.querySelectorAll('select[data-autosubmit]').forEach((select) => select.addEventListener('change', () => select.form.submit()));

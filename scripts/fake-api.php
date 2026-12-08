@@ -925,6 +925,32 @@ $routes = [
 
 $routes['/api/dashboard/budgets/4/add'] = $routes['/api/dashboard/budgets/3/add'];
 
+// Sign in with an email starting "admin" to see the admin area (A5 Habits has sample figures).
+if (str_starts_with(strtolower($body['email'] ?? ''), 'admin')) {
+    $routes['/api/login']['user'] = array_replace($routes['/api/login']['user'], ['email' => $body['email'], 'is_admin' => true]);
+}
+$routes['/api/admin/habits'] = (function () {
+    $platform = $_GET['platform'] ?? null;
+    $version = $_GET['version'] ?? null;
+    $g = fn ($m, $n, $w) => ['month' => $m, 'people' => $n, 'weeks' => array_combine(['1', '4', '13', '26', '52'], $w)];
+    $line = fn ($m, $v) => ['month' => $m, 'points' => array_map(fn ($p, $i) => ['week' => $i + 1, 'percent' => $p], $v, array_keys($v))];
+    $step = fn ($k, $p) => ['key' => $k, 'people' => (int) round(612 * $p / 100), 'percent' => $p];
+    $feat = fn ($k, $p) => ['key' => $k, 'budgets' => (int) round(940 * $p / 100), 'percent' => $p];
+    return [
+        'filters' => ['platform' => $platform, 'version' => $version], 'versions' => ['4.1.4', '4.1.2', '4.0.4'], 'timezone' => 'UTC', 'generated_at' => date('c'),
+        'tiles' => ['activation' => ['percent' => 46, 'people' => 553], 'active_this_week' => ['budgets' => 312, 'last_week_same_point' => 300, 'change_percent' => 4],
+            'week_12' => ['percent' => 24, 'people' => 515], 'comebacks' => ['percent' => 18, 'gaps' => 207]],
+        'groups' => [$g('2026-07', 142, [71, 44, 29, 22, null]), $g('2026-08', 168, [69, 41, 27, 21, null]), $g('2026-09', 205, [73, 45, 30, null, null]),
+            $g('2026-10', 231, [70, 43, 26, null, null]), $g('2026-11', 264, [74, 47, null, null, null]), $g('2026-12', 58, [72, null, null, null, null])],
+        'curve' => [$line('2026-09', [73, 62, 52, 45, 40, 36, 33, 31, 30, 30, 29, 29]), $line('2026-10', [70, 58, 49, 43, 37, 33, 30, 28, 27]), $line('2026-11', [74, 63, 54, 47, 42])],
+        'onboarding' => ['people' => 612, 'steps' => [$step('account', 100), $step('verified', 88), $step('budget', 81), $step('income', 64), $step('envelopes', 61), $step('amounts', 55), $step('filled', 49)],
+            'biggest_drop' => ['from' => 'budget', 'to' => 'income', 'points' => 17]],
+        'features' => ['active_budgets' => 940, 'items' => [$feat('accounts', 58), $feat('goals', 34), $feat('plans', 22), $feat('joint', 14), $feat('automatic', 12), $feat('investments', 11), $feat('calculations', 9), $feat('notes', 7)]],
+        'notifications' => ['people' => 1020, 'percent' => 61, 'ios' => 66, 'android' => 52],
+        'reminders' => null, 'premium_taps' => null, 'check_ins' => null,
+    ];
+})();
+
 if (! array_key_exists($path, $routes)) { return $answer(['message' => 'Not in the fake API: '.$path], 404); }
 
 return $answer($routes[$path]);

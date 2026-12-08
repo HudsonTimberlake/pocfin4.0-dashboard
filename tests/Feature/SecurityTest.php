@@ -62,6 +62,7 @@ class SecurityTest extends TestCase
     {
         $this->signedIn()->get('/admin/users')->assertNotFound();
         $this->signedIn()->get('/admin/log')->assertNotFound();
+        $this->signedIn()->get('/admin/habits')->assertNotFound();
     }
 
     public function test_admin_pages_lock_sooner(): void
